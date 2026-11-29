@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0e0709">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>דופק רחוק | מערכת חישה לנוכחות של מישהו שנמצא רחוק</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0e0709; --bg2:#1a0b10; --ink:#f6ece9; --muted:#c7aeb0; --faint:#8a6f73;
+    --red:#e23b4e; --red-soft:#ff6b7a; --rose:#ffb3ba; --amber:#ffc57a;
+    --line:rgba(255,190,195,.14); --card:rgba(255,235,236,.045);
+    --glow:0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:'Heebo','Open Sans','Segoe UI',Arial,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.65; overflow-x:hidden;
+  }
+  /* רקע שנושם עם הדופק */
+  #ambient{position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(60vmax 60vmax at 50% 38%, rgba(226,59,78,calc(.06 + var(--glow)*.22)), transparent 60%),
+      radial-gradient(80vmax 60vmax at 90% 110%, rgba(255,197,122,.06), transparent 60%),
+      linear-gradient(180deg, var(--bg2), var(--bg));}
+  .wrap{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:28px 20px 40px}
+  header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:26px}
+  .badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--rose);
+    border:1px solid var(--line);background:rgba(226,59,78,.10);padding:4px 12px;border-radius:999px}
+  .badge i{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red);animation:blink 1.2s infinite}
+  @keyframes blink{50%{opacity:.35}}
+  h1{font-size:clamp(34px,6vw,58px);font-weight:800;letter-spacing:-.5px;margin:8px 0 2px;line-height:1.05}
+  h1 span{color:var(--red-soft)}
+  .lead{color:var(--muted);max-width:640px;margin:0;font-size:16px}
+  .question{font-size:14px;color:var(--muted);border-right:3px solid var(--red);padding:4px 12px;max-width:340px}
+  .question b{color:var(--ink);display:block;font-size:15px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:22px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  /* בורר מצבים */
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .mode-btn{font:inherit;color:inherit;text-align:right;cursor:pointer;padding:14px 18px;border-radius:18px;
+    border:1px solid var(--line);background:var(--card);transition:.25s;display:flex;gap:12px;align-items:center}
+  .mode-btn:hover{background:rgba(255,235,236,.08)}
+  .mode-btn.active{border-color:rgba(255,107,122,.6);background:rgba(226,59,78,.16);box-shadow:0 6px 30px rgba(226,59,78,.18)}
+  .mode-btn .num{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:800;
+    background:rgba(255,255,255,.07);color:var(--rose)}
+  .mode-btn.active .num{background:var(--red);color:#fff}
+  .mode-btn b{display:block;font-size:16px}
+  .mode-btn small{color:var(--muted);font-size:13px}
+
+  .panel{display:none;padding:22px}
+  .panel.show{display:block;animation:fade .35s ease-out}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* פאנל חישה */
+  .sense-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:22px}
+  .methods{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{font:inherit;font-size:14px;color:var(--ink);cursor:pointer;padding:8px 14px;border-radius:12px;
+    border:1px solid var(--line);background:rgba(255,255,255,.04);transition:.2s}
+  .chip:hover{background:rgba(255,255,255,.09)}
+  .chip.active{background:var(--red);border-color:var(--red);color:#fff}
+  .scope{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0a0406;height:210px}
+  #scopeCanvas{width:100%;height:100%;display:block}
+  #video{position:absolute;top:10px;left:10px;width:74px;height:74px;object-fit:cover;border-radius:12px;
+    border:1px solid var(--line);display:none;transform:scaleX(-1)}
+  .scope-hint{position:absolute;inset:auto 12px 10px 12px;font-size:12.5px;color:var(--muted)}
+  .tap-zone{display:none;margin-top:12px;width:100%;font:inherit;font-weight:700;font-size:17px;color:#fff;cursor:pointer;
+    padding:22px;border-radius:16px;border:1px dashed rgba(255,107,122,.6);background:rgba(226,59,78,.12);transition:transform .08s}
+  .tap-zone:active,.tap-zone.hit{transform:scale(.97);background:rgba(226,59,78,.3)}
+  .readout{display:flex;align-items:center;gap:18px;padding:18px;border-radius:18px;background:rgba(0,0,0,.25);border:1px solid var(--line)}
+  .bpm{font-size:64px;font-weight:800;line-height:1;color:var(--red-soft);font-variant-numeric:tabular-nums;min-width:120px;text-align:center}
+  .bpm small{display:block;font-size:13px;font-weight:500;color:var(--muted);margin-top:4px}
+  .quality{flex:1}
+  .quality .lbl{font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
+  .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin:6px 0 10px}
+  .bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--amber),var(--red));transition:width .4s}
+  #senseStatus{font-size:13.5px}
+  label.f{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+  input.t,textarea.t{width:100%;font:inherit;color:var(--ink);background:rgba(0,0,0,.25);border:1px solid var(--line);
+    border-radius:12px;padding:10px 12px;outline:none}
+  input.t:focus,textarea.t:focus{border-color:rgba(255,107,122,.6)}
+  textarea.t{resize:vertical;min-height:64px}
+  .btn{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:14px;padding:13px 18px;color:#fff;
+    background:linear-gradient(90deg,#c22a3e,#ef4b5c);box-shadow:0 8px 26px rgba(226,59,78,.3);transition:.2s}
+  .btn:hover{filter:brightness(1.1)} .btn:active{transform:scale(.97)}
+  .btn:disabled{opacity:.4;cursor:not-allowed;filter:none}
+  .btn.ghost{background:rgba(255,255,255,.06);border:1px solid var(--line);box-shadow:none;color:var(--ink);font-weight:500}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .linkbox{display:none;margin-top:14px;padding:12px;border-radius:14px;background:rgba(255,197,122,.08);border:1px solid rgba(255,197,122,.3);font-size:13px}
+  .linkbox code{display:block;direction:ltr;text-align:left;word-break:break-all;color:var(--amber);margin:6px 0 10px;font-size:12px}
+
+  /* פאנל הרגשה */
+  .feel{position:relative;border-radius:20px;overflow:hidden;min-height:440px;background:radial-gradient(circle at 50% 45%,#2a0c13,#0b0507 70%)}
+  #heartCanvas{position:absolute;inset:0;width:100%;height:100%}
+  .feel-top{position:absolute;top:18px;right:20px;left:20px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start;pointer-events:none}
+  .from{font-size:14px;color:var(--muted)} .from b{display:block;font-size:22px;color:var(--ink)}
+  .msg{max-width:320px;font-size:14.5px;color:var(--rose);font-style:italic;text-align:left}
+  .feel-bpm{position:absolute;bottom:18px;right:20px;font-size:14px;color:var(--muted)}
+  .feel-bpm b{font-size:30px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .sync{position:absolute;bottom:18px;left:20px;width:220px;font-size:13px;color:var(--muted)}
+  .sync .bar>div{background:linear-gradient(90deg,#ffb3ba,#ff6b7a)}
+  #startOverlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(11,5,7,.72);z-index:3;text-align:center;padding:20px}
+  #startOverlay p{color:var(--muted);max-width:380px;margin:10px auto 18px}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+  .controls .grow{flex:1;min-width:180px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+  input[type=range]{flex:1;accent-color:var(--red)}
+  .toggle{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer}
+  .toggle input{accent-color:var(--red);width:16px;height:16px}
+  #tapSync{flex:1;min-width:220px}
+  .instruction{margin-top:12px;font-size:14px;color:var(--muted);padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+
+  /* תוכן עיוני */
+  .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:34px 0 12px}
+  .tab{font:inherit;color:inherit;cursor:pointer;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--card);text-align:right;transition:.2s}
+  .tab b{display:block;font-size:14.5px} .tab small{font-size:12px;color:var(--muted)}
+  .tab.active{border-color:rgba(255,107,122,.55);background:rgba(226,59,78,.14)}
+  .content{padding:26px 28px}
+  .content article{display:none} .content article.show{display:block;animation:fade .35s ease-out}
+  .content h2{margin:0 0 4px;font-size:26px;color:var(--rose)}
+  .content .sub{color:var(--muted);margin:0 0 18px;font-size:14.5px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .box{padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
+  .box h3{margin:0 0 6px;font-size:16.5px}
+  .box p{margin:0;font-size:14.5px;color:#e9d9d8}
+  .tag{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:99px;background:rgba(226,59,78,.18);color:var(--rose);margin-bottom:6px}
+  .flow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+  .flow .box{position:relative}
+  .flow .step{font-size:12px;color:var(--amber);font-weight:700;letter-spacing:.5px}
+  table{width:100%;border-collapse:collapse;font-size:14.5px}
+  th,td{padding:12px 14px;text-align:right;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--rose);background:rgba(255,255,255,.04)}
+  td:first-child{font-weight:700;color:var(--ink);white-space:nowrap}
+  .insight{margin-top:16px;padding:14px 16px;border-radius:14px;background:rgba(255,197,122,.08);border:1px solid rgba(255,197,122,.28);font-size:14.5px}
+  .insight b{color:var(--amber)}
+  ul.clean{margin:0;padding:0 18px 0 0} ul.clean li{margin:6px 0;font-size:14.5px}
+  footer{text-align:center;font-size:12.5px;color:var(--faint);margin-top:28px}
+
+
+  /* ===== התאמה לטלפון ===== */
+  button, .chip, .tab, .mode-btn, .tap-zone, #tapSync{touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+  .wrap{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+  @media (max-width:820px){
+    .wrap{padding:18px max(14px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+    header{margin-bottom:18px}
+    .lead{font-size:15px}
+    .question{max-width:none}
+    .panel{padding:16px}
+    .methods{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .chip{padding:11px 10px;text-align:center}
+    .scope{height:auto}
+    #scopeCanvas{height:170px}
+    .scope-hint{position:static;padding:8px 12px 10px;border-top:1px solid var(--line)}
+    #video{width:62px;height:62px}
+    .tap-zone{padding:38px 18px;font-size:16px}
+    .readout{gap:12px;padding:14px}
+    .bpm{font-size:52px;min-width:96px}
+    input.t,textarea.t{font-size:16px}          /* מונע זום אוטומטי באייפון */
+    .row .btn{flex:1}
+    .linkbox code{font-size:11px}
+
+    .feel{min-height:540px}
+    .feel-top{flex-direction:column;gap:6px;top:16px;right:16px;left:16px}
+    .msg{display:block;text-align:right;max-width:none;font-size:14px}
+    .feel-bpm{top:16px;left:16px;right:auto;bottom:auto;text-align:left;line-height:1.2}
+    .feel-bpm b{display:block}
+    .feel-top{left:110px}
+    .sync{left:16px;right:16px;width:auto;bottom:14px}
+    .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    #tapSync{grid-column:1 / -1;order:-1;min-height:68px;font-size:17px}
+    .controls .grow{grid-column:1 / -1;order:2}
+    .controls .toggle{justify-content:center}
+
+    .tabs{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:26px -14px 12px;padding:0 14px 4px;scrollbar-width:none}
+    .tabs::-webkit-scrollbar{display:none}
+    .tab{flex:0 0 auto;min-width:132px;scroll-snap-align:start}
+    .content{padding:18px 16px}
+    .content h2{font-size:22px}
+
+    /* הטבלה הופכת לכרטיסים */
+    .content table, .content tbody, .content tr, .content td{display:block;width:100%}
+    .content thead{display:none}
+    .content tr{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;background:rgba(255,255,255,.03)}
+    .content td{border:0;padding:4px 0}
+    .content td:first-child{color:var(--rose);font-size:15.5px;white-space:normal;padding-bottom:6px}
+    .content td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;color:var(--amber)}
+  }
+  @media (max-width:820px){
+    .sense-grid,.cols,.flow{grid-template-columns:1fr}
+    .tabs{grid-template-columns:repeat(2,1fr)}
+    .modes{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div id="ambient"></div>
+<div class="wrap">
+
+  <header>
+    <div>
+      <span class="badge"><i></i>מערכת חישה · סטודיו אמן בקמפוס 1</span>
+      <h1>דופק <span>רחוק</span></h1>
+      <p class="lead">מערכת שחשה את פעימות הלב של אדם אחד, שולחת אותן כקישור, ומאפשרת לאדם אחר, רחוק ממנו, להרגיש אותן בגוף: בשמיעה, בראייה ובמגע (רטט).</p>
+    </div>
+    <div class="question"><b>השאלה:</b>האם אפשר להרגיש נוכחות של מישהו אהוב שנמצא רחוק, לא דרך מילים או תמונה, אלא דרך הקצב הכי גופני שלו?</div>
+  </header>
+
+  <!-- בורר מצבים -->
+  <div class="modes" role="tablist">
+    <button class="mode-btn active" id="mode-sense" onclick="setMode('sense')">
+      <span class="num">1</span><span><b>חוש: מדידת הדופק שלי</b><small>מצלמה ואצבע, או הקשה בקצב הלב</small></span>
+    </button>
+    <button class="mode-btn" id="mode-feel" onclick="setMode('feel')">
+      <span class="num">2</span><span><b>הרגש: הדופק של מישהו רחוק</b><small>צליל, אור ורטט בקצב הלב שלו</small></span>
+    </button>
+  </div>
+
+  <!-- ========== פאנל 1: חישה ========== -->
+  <section class="card panel show" id="panel-sense">
+    <div class="sense-grid">
+      <div>
+        <div class="methods">
+          <button class="chip" data-m="camera" onclick="chooseMethod('camera')">📷 מצלמה + אצבע</button>
+          <button class="chip" data-m="tap" onclick="chooseMethod('tap')">👆 הקשה בקצב הלב</button>
+          <button class="chip" data-m="upload" onclick="chooseMethod('upload')">📁 העלאת סרטון</button>
+          <button class="chip" data-m="demo" onclick="chooseMethod('demo')">✨ הדגמה</button>
+          <input type="file" id="fileIn" accept="video/*" hidden>
+        </div>
+        <div class="scope">
+          <canvas id="scopeCanvas"></canvas>
+          <video id="video" playsinline muted></video>
+          <div class="scope-hint" id="scopeHint">בחר שיטת חישה. במצלמה: הנח את קצה האצבע על העדשה (בטלפון: המצלמה האחורית, הפנס יידלק אוטומטית) והחזק בלי לזוז כ-15 שניות.</div>
+        </div>
+        <button class="tap-zone" id="tapZone">הנח יד על הצוואר או על פרק היד, והקש כאן (או על מקש הרווח) עם כל פעימה</button>
+      </div>
+
+      <div>
+        <div class="readout">
+          <div class="bpm" id="bpmOut">--<small>פעימות לדקה</small></div>
+          <div class="quality">
+            <div class="lbl"><span>איכות האות</span><span id="qualityPct">0%</span></div>
+            <div class="bar"><div id="qualityBar"></div></div>
+            <div id="senseStatus">ממתין לחישה...</div>
+          </div>
+        </div>
+
+        <label class="f" for="nameIn">השם שלך (יופיע אצל המקבל)</label>
+        <input class="t" id="nameIn" maxlength="30" placeholder="למשל: אמא, טארק, סבתא">
+        <label class="f" for="msgIn">משפט קצר שיילווה לדופק (לא חובה)</label>
+        <textarea class="t" id="msgIn" maxlength="120" placeholder="למשל: חושב עלייך"></textarea>
+
+        <div class="row">
+          <button class="btn" id="makeLinkBtn" onclick="makeLink()" disabled>💌 צור קישור עם הדופק שלי</button>
+        </div>
+        <div class="linkbox" id="linkBox">
+          הדופק שלך נשמר בתוך הקישור, בלי שרת ובלי לשמור מידע בשום מקום. שלח אותו למי שרחוק:
+          <code id="linkOut"></code>
+          <div class="row" style="margin-top:0">
+            <button class="btn ghost" onclick="copyLink()" id="copyBtn">📋 העתק קישור</button>
+            <button class="btn ghost" onclick="previewMine()">💓 נסה להרגיש בעצמך</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== פאנל 2: הרגשה ========== -->
+  <section class="card panel" id="panel-feel">
+    <div class="feel">
+      <canvas id="heartCanvas"></canvas>
+      <div class="feel-top">
+        <div class="from">הלב של<b id="fromName">מישהו רחוק</b></div>
+        <div class="msg" id="fromMsg"></div>
+      </div>
+      <div class="feel-bpm"><b id="feelBpm">72</b> פעימות לדקה</div>
+      <div class="sync">
+        <div style="display:flex;justify-content:space-between"><span>סנכרון הלבבות</span><span id="syncPct">0%</span></div>
+        <div class="bar"><div id="syncBar"></div></div>
+        <div id="syncText">הקש עם כל פעימה כדי להתחבר</div>
+      </div>
+      <div id="startOverlay">
+        <div>
+          <div style="font-size:46px">🫀</div>
+          <h2 style="margin:6px 0 0" id="overlayTitle">מישהו שלח לך את הדופק שלו</h2>
+          <p>מומלץ אוזניות או רמקול עם בס, ובטלפון להחזיק אותו צמוד לחזה או בכף היד, כדי להרגיש את הרטט.</p>
+          <button class="btn" onclick="startFeeling()">💓 התחל להרגיש</button>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn ghost" id="pauseBtn" onclick="togglePause()">⏸️ השהה</button>
+      <div class="grow">🔊 עוצמה <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></div>
+      <label class="toggle"><input type="checkbox" id="vibeToggle" checked> 📳 רטט (בטלפון)</label>
+      <button class="btn" id="tapSync">👆 הקש עם הפעימה</button>
+    </div>
+    <div class="instruction">עצום עיניים, הנח יד אחת על החזה שלך, והקשב. אחרי כמה פעימות נסה להקיש בדיוק יחד איתן: זו הדרך להפוך מצופה פסיבי למי שנושם ופועם יחד עם אדם אחר.</div>
+  </section>
+
+  <!-- ========== תוכן עיוני ========== -->
+  <nav class="tabs">
+    <button class="tab active" data-t="what" onclick="showTab('what')"><b>מה ולמה</b><small>מה רוצים לחוש</small></button>
+    <button class="tab" data-t="how" onclick="showTab('how')"><b>איך זה עובד</b><small>חישה, קידוד, מימוש</small></button>
+    <button class="tab" data-t="senses" onclick="showTab('senses')"><b>החושים</b><small>מה מופעל בגוף</small></button>
+    <button class="tab" data-t="reality" onclick="showTab('reality')"><b>חוויה מול מציאות</b><small>מה המוח משלים</small></button>
+    <button class="tab" data-t="room" onclick="showTab('room')"><b>גרסת חדר</b><small>לואו-טק והשראה</small></button>
+  </nav>
+
+  <section class="card content">
+    <article id="t-what" class="show">
+      <h2>מה אנחנו רוצים לחוש, ולמה?</h2>
+      <p class="sub">התשובה לשלוש השאלות של התרגיל: מה, למה ואיך</p>
+      <div class="cols">
+        <div class="box"><span class="tag">מה</span><h3>פעימות הלב של מישהו שנמצא רחוק</h3>
+          <p>לא את הקול שלו ולא את הפנים שלו, אלא את הדבר הכי פנימי ולא-מילולי בגוף: הקצב שבו הלב שלו פועם עכשיו. מגיל צעיר הדופק מזוהה עם נוכחות (תינוק שנרגע על החזה של ההורה), ולכן הוא ערוץ טבעי לתחושת קרבה.</p></div>
+        <div class="box"><span class="tag">למה</span><h3>להרגיש קרבה בלי להיות באותו מקום</h3>
+          <p>סטודנטים שגרים רחוק מהבית, משפחות שמפוזרות בארצות שונות, סבא וסבתא שלא רואים את הנכדים. הודעות ושיחות וידאו מעבירות מידע, אבל לא את תחושת הגוף של האדם השני. השאלה: האם קצב לב משודר יכול לעורר תחושה של "הוא כאן לידי"?</p></div>
+        <div class="box"><span class="tag">איך</span><h3>חישה, קידוד ומימוש מחדש בגוף אחר</h3>
+          <p>הצד השולח מודד את הדופק (אור שעובר דרך האצבע, או הקשה), המידע נדחס לקישור קצר, והצד המקבל ממיר אותו חזרה לגירויים גופניים: צליל "לאב-דאב", לב שפועם על המסך ורטט של הטלפון בכף היד.</p></div>
+        <div class="box"><span class="tag">החוויה</span><h3>מצופה למשתתף</h3>
+          <p>המקבל לא רק מקשיב: הוא מנסה להקיש בדיוק עם הפעימות. מד "סנכרון הלבבות" מראה כמה הוא קרוב לקצב של האדם השני, וכשהסנכרון גבוה הלב על המסך זוהר. הגוף של המקבל הופך לחלק מהמערכת.</p></div>
+      </div>
+    </article>
+
+    <article id="t-how">
+      <h2>איך המערכת בנויה?</h2>
+      <p class="sub">שלושה שלבים: קלט (חיישן), עיבוד (קוד), פלט (גירוי לגוף)</p>
+      <div class="flow">
+        <div class="box"><div class="step">שלב 1 · חישה</div><h3>פוטופלתיסמוגרפיה (PPG)</h3>
+          <p>כשהאצבע מכסה את המצלמה והפנס מאיר דרכה, כל פעימה מזרימה עוד דם לנימים. הדם בולע אור, ולכן הבהירות האדומה בתמונה יורדת מעט בכל פעימה. זה אותו עיקרון שבו עובדים שעונים חכמים ומד-סטורציה בבית חולים.</p></div>
+        <div class="box"><div class="step">שלב 2 · עיבוד (מבוסס על קוד MATLAB שלנו)</div><h3>מאות לפעימות</h3>
+          <p>העיבוד לקוח משאלה 1 בתרגיל רטוב 2 בקורס אותות ומערכות: לכל פריים מחשבים את ממוצע הצבע האדום, ומעבירים את האות במסנן מעביר-פס (BPF) בין 0.5Hz ל-3Hz, כלומר 30 עד 180 פעימות לדקה. כאן המסנן רץ בזמן אמת, וכל "צניחה" באות המסונן נספרת כפעימה, במקום לספור אותן בעין.</p></div>
+        <div class="box"><div class="step">שלב 3 · מימוש</div><h3>מחזירים את הדופק לגוף</h3>
+          <p>הנתונים נכנסים לקישור (בלי שרת). אצל המקבל, Web Audio API מסנתז שתי חבטות בתדר נמוך (לאב-דאב), הקנבס מצייר לב שמתרחב, הרקע של כל הדף זוהר, ו-Vibration API מרעיד את הטלפון בדיוק עם כל פעימה.</p></div>
+      </div>
+      <div class="cols">
+        <div class="box"><h3>⚙️ טכנולוגיות בדף הזה</h3>
+          <ul class="clean">
+            <li><b>getUserMedia</b>: גישה למצלמה ולפנס.</li>
+            <li><b>Canvas 2D</b>: קריאת הפיקסלים, ציור גל הדופק והלב.</li>
+            <li><b>מסנן BPF מ-MATLAB</b>: H(s) = (ω<sub>H</sub>−ω<sub>L</sub>)s / (s² + (ω<sub>H</sub>−ω<sub>L</sub>)s + ω<sub>H</sub>ω<sub>L</sub>), מומר לזמן בדיד (Tustin).</li>
+            <li><b>העלאת סרטון</b>: אפשר להעלות סרטון מוקלט של אצבע (כמו בתרגיל), והוא עובר דרך אותו מסנן, פריים אחרי פריים לפי זמן הווידאו.</li>
+            <li><b>Web Audio API</b>: צליל לב מסונתז בזמן אמת, בלי קבצים.</li>
+            <li><b>Vibration API</b>: רטט בטלפונים (אנדרואיד).</li>
+            <li><b>URL hash</b>: הדופק נשמר בקישור עצמו, הפרטיות נשמרת.</li>
+          </ul></div>
+        <div class="box"><h3>🚀 איך אפשר להרחיב</h3>
+          <ul class="clean">
+            <li>שידור חי בין שני אנשים (WebSocket / WebRTC) במקום הקלטה.</li>
+            <li>שעון חכם כחיישן מדויק יותר במקום המצלמה.</li>
+            <li>מתמר בס (bass shaker) בתוך כרית, כך שהדופק מורגש בכל הגוף.</li>
+            <li>נורה חכמה בחדר שמהבהבת בקצב הלב של מי שרחוק.</li>
+          </ul></div>
+      </div>
+    </article>
+
+    <article id="t-senses">
+      <h2>אילו חושים מופעלים, ואיך מממשים אותם?</h2>
+      <p class="sub">את הדופק לא "רואים" בדרך כלל, מרגישים אותו. לכן המערכת פונה לכמה חושים בו-זמנית</p>
+      <div class="cols">
+        <div class="box"><span class="tag">הדומיננטי</span><h3>✋ מגע ורטט (החוש הטקטילי)</h3>
+          <p>כך אנחנו מכירים דופק במציאות: יד על החזה, ראש על כתף. הטלפון רוטט בתבנית כפולה (חזק-חלש) שמחקה את שני קולות הלב. בגרסת חדר: מתמר רטט בתוך כרית.</p></div>
+        <div class="box"><span class="tag">צליל</span><h3>👂 שמיעה</h3>
+          <p>"לאב-דאב": שתי חבטות נמוכות בהפרש של כשליש שנייה, כמו דרך סטטוסקופ. תדרים נמוכים מורגשים גם בגוף, לא רק באוזן, בעיקר עם אוזניות.</p></div>
+        <div class="box"><span class="tag">אור ותנועה</span><h3>👁️ ראייה</h3>
+          <p>לב שמתרחב ומתכווץ, גלי אור שמתפשטים ממנו, וכל הדף שמאדים ומחשיך עם כל פעימה. האור האדום-חם נבחר כי הוא מזכיר דם, חום גוף ועור.</p></div>
+        <div class="box"><span class="tag">פנימי</span><h3>💗 אינטרוספציה (חישה פנימית)</h3>
+          <p>כשמניחים יד על החזה ומקשיבים ללב של אחר, מתחילים לשים לב גם ללב שלנו. ההשוואה בין שני הקצבים, ולפעמים ההתקרבות ביניהם, היא לב החוויה.</p></div>
+      </div>
+    </article>
+
+    <article id="t-reality">
+      <h2>מה ההבדל בין החוויה למציאות?</h2>
+      <p class="sub">מה עובר דרך המערכת, מה הולך לאיבוד, ומה המוח משלים בעצמו</p>
+      <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>מרכיב</th><th>במציאות (ראש על החזה של האדם)</th><th>בחוויה המדומה (דרך המערכת)</th></tr></thead>
+        <tbody>
+          <tr><td>מקור הפעימה</td><td>לב אמיתי שפועם עכשיו, ממש מתחת לאוזן.</td><td>הקלטה של כמה שניות מהעבר, שמנוגנת שוב ושוב.</td></tr>
+          <tr><td>זמן</td><td>חי ומשתנה: הלב מאיץ כשמתרגשים ומאט כשנרדמים.</td><td>הקצב קפוא ברגע המדידה (בגרסה חיה אפשר לשדר בזמן אמת).</td></tr>
+          <tr><td>מגע</td><td>חום הגוף, ריח, תנועת הנשימה של החזה.</td><td>רטט של מכשיר פלסטיק קר; המוח מחבר אותו לזיכרון של מגע.</td></tr>
+          <tr><td>צליל</td><td>קול עמום ומורכב, שעובר דרך עצמות ורקמות.</td><td>צליל מסונתז ופשוט יותר, ללא האופי האישי של הגוף.</td></tr>
+          <tr><td>הדדיות</td><td>שני האנשים מרגישים זה את זה בו-זמנית.</td><td>חד-כיווני: השולח לא יודע מתי מקשיבים לו.</td></tr>
+          <tr><td>תפקיד המוח</td><td>מקבל גירוי מלא ומיידי.</td><td>משלים את החסר: מדמיין את האדם, את החיבוק, את המקום.</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <div class="insight"><b>תובנה מרכזית:</b> הדופק עצמו הוא רק מספר ותבנית של מרווחים. מה שהופך אותו לנוכחות הוא הידיעה ש"זה הלב שלו", ומה שהמוח מוסיף סביבו. לכן השם והמשפט הקצר שמצורפים לדופק חשובים לחוויה לא פחות מהחיישן.</div>
+    </article>
+
+    <article id="t-room">
+      <h2>גרסת חדר (לואו-טק) והשראה</h2>
+      <p class="sub">אותו רעיון אפשר לבנות גם בלי קוד, כחוויה מרחבית</p>
+      <div class="cols">
+        <div class="box"><h3>🛋️ חדר "הלב הרחוק"</h3>
+          <ul class="clean">
+            <li>חדר חשוך עם מנורה אדומה אחת שמהבהבת בקצב הלב.</li>
+            <li>כרית גדולה עם רמקול קטן או מתמר רטט בתוכה; שוכבים עם הראש עליה.</li>
+            <li>הקלטת דופק אמיתית (סטטוסקופ דיגיטלי או מיקרופון צמוד לחזה) של אדם קרוב.</li>
+            <li>על הקיר: רק שם ומשפט קצר, כמו בדף הזה.</li>
+            <li>גרסה פשוטה עוד יותר: שני אנשים, צינור גומי ושני משפכים, סטטוסקופ ביתי.</li>
+          </ul></div>
+        <div class="box"><h3>🎨 השראה מהמפגש</h3>
+          <ul class="clean">
+            <li><b>Pulse Index</b>, רפאל לוזאנו-המר (2010): חיישן קורא את טביעת האצבע ואת הדופק של המבקר, והם מצטרפים לקיר ענק של דפיקות לב של מבקרים קודמים.</li>
+            <li><b>Rain Room</b>, Random International (2012): המערכת חשה את הגוף ומגיבה אליו; גם כאן המערכת חשה גוף אחד ומגיבה בגוף אחר.</li>
+            <li><b>I Listen to Color</b>, ניל הרביסון: תרגום של חוש אחד לחוש אחר, כמו כאן, אור באצבע שהופך לצליל ולרטט.</li>
+          </ul></div>
+      </div>
+    </article>
+  </section>
+
+  <footer>דופק רחוק · טארק שריף וחוסני זועבי · תרגיל "מערכת חישה" למפגש 4 · כל המידע נשאר במכשיר שלך ובקישור בלבד</footer>
+</div>
+
+<script>
+/* =========================================================
+   מצב כללי וכלים
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const median = arr => { const s=[...arr].sort((a,b)=>a-b); const m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; };
+
+let mode = 'sense';
+let sensed = { bpm:null, intervals:[] };   // מה שנמדד אצל השולח
+let received = null;                         // מה שמנוגן אצל המקבל
+
+function setMode(m){
+  mode = m;
+  $('mode-sense').classList.toggle('active', m==='sense');
+  $('mode-feel').classList.toggle('active', m==='feel');
+  $('panel-sense').classList.toggle('show', m==='sense');
+  $('panel-feel').classList.toggle('show', m==='feel');
+  if (m==='feel'){ resizeHeart(); if(!received) loadReceived(defaultPulse()); }
+  else { stopFeeling(); }
+}
+function showTab(t){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active', b.dataset.t===t));
+  document.querySelectorAll('.content article').forEach(a=>a.classList.toggle('show', a.id==='t-'+t));
+}
+
+/* =========================================================
+   1. חישה: מצלמה (PPG), הקשה, הדגמה
+   ========================================================= */
+const video = $('video');
+const scope = $('scopeCanvas'), sctx = scope.getContext('2d');
+const grab = document.createElement('canvas'); grab.width=64; grab.height=48;
+const gctx = grab.getContext('2d', { willReadFrequently:true });
+
+let method = null, stream = null;
+let samples = [];        // {t, v} ערכי אדום גולמיים
+let filtered = [];       // אות מסונן לתצוגה
+let peaks = [];          // זמני פעימות שזוהו
+let taps = [];
+let demoT0 = 0;
+
+function resizeScope(){ const r=scope.getBoundingClientRect(); scope.width=r.width*devicePixelRatio; scope.height=r.height*devicePixelRatio; }
+window.addEventListener('resize', ()=>{ resizeScope(); resizeHeart(); });
+
+async function chooseMethod(m){
+  stopCamera();
+  method = m; resetSignal(); taps=[]; demoIdx=0; demoT0=0;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active', c.dataset.m===m));
+  $('tapZone').style.display = m==='tap' ? 'block' : 'none';
+  video.style.display = 'none';
+  setReadout(null, 0, '');
+
+  if (m==='camera'){
+    $('scopeHint').textContent = 'מבקש גישה למצלמה...';
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ideal:'environment'}, width:{ideal:320}, height:{ideal:240} }, audio:false });
+      video.srcObject = stream; await video.play();
+      video.style.display = 'block';
+      const track = stream.getVideoTracks()[0];
+      try{ const caps = track.getCapabilities ? track.getCapabilities() : {};
+           if (caps.torch) await track.applyConstraints({ advanced:[{ torch:true }] }); }catch(e){}
+      $('scopeHint').textContent = 'הנח את קצה האצבע כך שתכסה את העדשה (ואת הפנס) לגמרי. אל תלחץ חזק, ואל תזוז.';
+    }catch(err){
+      $('scopeHint').textContent = 'אין גישה למצלמה (צריך לאשר הרשאה, ולפתוח את הדף דרך https). אפשר להשתמש בהקשה או בהדגמה.';
+      setReadout(null, 0, '⚠️ המצלמה לא זמינה');
+    }
+  } else if (m==='tap'){
+    $('scopeHint').textContent = 'מצא את הדופק בצוואר או בפרק היד, והקש עם כל פעימה. אחרי 6 הקשות יופיע הקצב.';
+  } else if (m==='upload'){
+    $('scopeHint').textContent = 'בחר סרטון של קצה אצבע מכוסה על העדשה עם פנס (כמו measurement.mp4). הסרטון יתנגן ויעבור דרך אותו מסנן BPF של שאלה 1.';
+    $('fileIn').value = ''; $('fileIn').click();
+  } else if (m==='demo'){
+    $('scopeHint').textContent = 'הדגמה: המדידה האמיתית מהסרטון measurement.mp4 (תרגיל 2 באותות ומערכות), אחרי המסנן BPF של שאלה 1. כל נקודה צהובה היא פעימה.';
+  }
+}
+function stopCamera(){
+  if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  video.srcObject = null;
+  stopUpload();
+}
+
+/* =========================================================
+   העלאת סרטון: מנגנים את הקובץ ומעבדים כל פריים לפי זמן הווידאו עצמו
+   (mediaTime), כך שקצב הדגימה הוא קצב הפריימים של הסרטון ולא של המסך.
+   מדלגים על 3 השניות הראשונות, שבהן האצבע בדרך כלל עוד מתייצבת (כמו בתרגיל).
+   ========================================================= */
+let uploadURL = null, uploadFrameCb = null, uploadDone = false;
+const UPLOAD_SKIP = 3;
+function stopUpload(){
+  if (uploadFrameCb && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(uploadFrameCb);
+  uploadFrameCb = null;
+  video.onended = null;
+  if (uploadURL){ video.pause(); video.removeAttribute('src'); video.load(); URL.revokeObjectURL(uploadURL); uploadURL = null; }
+  video.style.transform = '';
+}
+$('fileIn').addEventListener('change', async e=>{
+  const f = e.target.files && e.target.files[0];
+  if (!f || method !== 'upload') return;
+  stopUpload(); resetSignal(); uploadDone = false; video._skip = undefined;
+  uploadURL = URL.createObjectURL(f);
+  video.muted = true; video.playsInline = true; video.loop = false;
+  video.style.transform = 'none';
+  video.src = uploadURL;
+  video.style.display = 'block';
+  setReadout(null, 0, '🎞️ טוען את ' + f.name + '...');
+  try{ await video.play(); }
+  catch(err){ setReadout(null, 0, '⚠️ הדפדפן לא מצליח לנגן את הקובץ הזה. נסה MP4 (H.264).'); return; }
+  const skip = (video.duration && video.duration > 10) ? UPLOAD_SKIP : 0;
+  if (video.requestVideoFrameCallback){
+    const onFrame = (now, meta)=>{ readUploadFrame(meta.mediaTime, skip); uploadFrameCb = video.requestVideoFrameCallback(onFrame); };
+    uploadFrameCb = video.requestVideoFrameCallback(onFrame);
+  } else {
+    uploadFrameCb = null;   // גיבוי: הלולאה הראשית קוראת לפי currentTime
+    video._skip = skip;
+  }
+  video.onended = finishUpload;
+});
+function readUploadFrame(t, skip){
+  if (t < skip) { setReadout(null, 0, '⏳ מדלג על השניות הראשונות (הנחת האצבע)...'); return; }
+  gctx.drawImage(video, 0, 0, grab.width, grab.height);
+  const d = gctx.getImageData(0,0,grab.width,grab.height).data;
+  let r=0; const n=d.length/4;
+  for (let i=0;i<d.length;i+=4) r+=d[i];
+  r/=n;                                            // mean(mean(red)) של הפריים
+  if (samples.length){ const dt = t - samples[samples.length-1].t; if (dt <= 0) return; frameDts.push(dt); if (frameDts.length>60) frameDts.shift(); }
+  const fs = frameDts.length >= 10 ? clamp(1/median(frameDts), 5, 120) : 30;
+  pushSample(t, r, fs);
+}
+function finishUpload(){
+  uploadDone = true;
+  processSignal();
+  const dur = filtered.length ? (filtered[filtered.length-1].t - filtered[0].t) : 0;
+  if (sensed.bpm && peaks.length){
+    $('senseStatus').textContent = `✅ הסרטון הסתיים: ${peaks.length} פעימות ב-${dur.toFixed(1)} שניות, קצב של כ-${sensed.bpm} פעימות לדקה. אפשר ליצור קישור.`;
+  } else {
+    $('senseStatus').textContent = '⚠️ הסרטון הסתיים, אבל לא נמצא דופק ברור. נסה סרטון ארוך יותר, שבו האצבע מכסה את העדשה ולא זזה.';
+  }
+}
+
+/* =========================================================
+   עיבוד האות לפי שאלה 1 בתרגיל רטוב 2 (אותות ומערכות, 044131)
+   MATLAB:  red = frames(:,:,1,:);  brightness = mean(mean(red,1),2);
+            f_L = 1/2;  f_H = 3;  H(s) = (wH-wL)s / (s^2 + (wH-wL)s + wH*wL)
+            discrete_system = c2d(tf(num,den), 1/FrameRate, ...);  filtered = lsim(...)
+   כאן: אותו מסנן BPF, מומר לזמן בדיד בשיטת Tustin עם prewarping
+   בתדר המרכז sqrt(wH*wL), ומופעל דגימה-אחר-דגימה בזמן אמת.
+   ========================================================= */
+const Q1 = { fL: 0.5, fH: 3.0 };
+let bpf = null;                 // מקדמי המסנן הבדיד + מצב פנימי
+let lastVideoTime = -1, frameDts = [];
+
+function makeBPF(fs){
+  const wL = 2*Math.PI*Q1.fL, wH = 2*Math.PI*Q1.fH;
+  const B = wH - wL, W2 = wH*wL;          // num = [B 0], den = [1 B W2]
+  const w0 = Math.sqrt(W2);
+  const K = w0 / Math.tan(w0/(2*fs));      // s = K (z-1)/(z+1)
+  const A0 = K*K + B*K + W2;
+  return { fs,
+    b0:  B*K/A0, b2: -B*K/A0,
+    a1: (2*W2 - 2*K*K)/A0, a2: (K*K - B*K + W2)/A0,
+    z1: null, z2: 0 };
+}
+/* סינון דגימה אחת (Direct Form II Transposed).
+   בדגימה הראשונה מאתחלים את המצב כאילו הקלט היה קבוע מאז ומעולם,
+   כך שאין את "קפיצת ההתחלה" שרואים ב-lsim (H(0)=0). */
+function bpfStep(f, x){
+  if (f.z1 === null){ f.z1 = f.b2*x; f.z2 = f.b2*x; }
+  const y = f.b0*x + f.z1;
+  f.z1 = -f.a1*y + f.z2;
+  f.z2 = f.b2*x - f.a2*y;
+  return y;
+}
+function pushSample(t, raw, fs){
+  if (!bpf) bpf = makeBPF(fs);
+  else if (Math.abs(fs - bpf.fs)/bpf.fs > 0.05){ const nb = makeBPF(fs); nb.z1 = bpf.z1; nb.z2 = bpf.z2; bpf = nb; }
+  samples.push({ t, v: raw });
+  filtered.push({ t, v: bpfStep(bpf, raw) });
+}
+function resetSignal(){ samples=[]; filtered=[]; peaks=[]; bpf=null; frameDts=[]; lastVideoTime=-1; }
+
+/* קריאת פריים מהמצלמה: ממוצע הערוץ האדום של כל התמונה (כמו mean(mean(red))) */
+function readCameraFrame(now){
+  if (!stream || video.readyState < 2) return;
+  if (video.currentTime === lastVideoTime) return;      // רק פריים חדש (המצלמה ~30Hz, המסך ~60Hz)
+  lastVideoTime = video.currentTime;
+  gctx.drawImage(video, 0, 0, grab.width, grab.height);
+  const d = gctx.getImageData(0,0,grab.width,grab.height).data;
+  let r=0,g=0,b=0; const n=d.length/4;
+  for (let i=0;i<d.length;i+=4){ r+=d[i]; g+=d[i+1]; b+=d[i+2]; }
+  r/=n; g/=n; b/=n;
+  const finger = r > 90 && r > g*1.6 && r > b*1.6;      // אצבע מוארת = תמונה כמעט אדומה לגמרי
+  if (!finger){
+    resetSignal();
+    setReadout(null, 0, '🖐️ לא מזוהה אצבע על העדשה');
+    return;
+  }
+  const t = now/1000;
+  if (samples.length){ frameDts.push(t - samples[samples.length-1].t); if (frameDts.length>40) frameDts.shift(); }
+  const fs = frameDts.length >= 10 ? clamp(1/median(frameDts), 10, 60) : 30;   // קצב הפריימים האמיתי
+  pushSample(t, r, fs);
+}
+
+/* הדגמה: המדידה האמיתית מהסרטון measurement.mp4 של תרגיל 2 (921 פריימים, 30Hz),
+   מנוגנת בלולאה דרך אותו מסנן, בלי 3 השניות הראשונות שבהן האצבע עוד זזה. מוסיפים רמפה קטנה כדי שסוף הלולאה יתחבר להתחלה. */
+const Q1_MEASUREMENT = [218.0,217.31,216.94,216.48,216.08,215.36,214.7,213.66,212.99,211.58,210.57,210.61,211.76,213.56,215.68,218.07,219.34,220.31,221.03,221.79,222.72,223.56,224.25,224.69,224.48,223.73,223.56,223.6,223.76,223.96,224.14,224.55,224.8,224.97,225.19,225.26,225.27,225.33,225.37,225.54,225.81,225.92,226.05,225.97,226.0,226.08,226.03,226.26,225.06,223.56,222.14,220.55,218.7,217.09,215.1,215.33,213.98,214.21,214.37,214.62,214.13,213.74,213.5,213.71,213.93,214.2,214.32,214.59,214.84,214.86,214.85,214.93,215.07,215.31,215.54,215.52,215.54,215.67,215.93,216.23,216.22,216.28,216.58,216.53,216.66,216.78,216.8,216.97,217.14,217.3,216.91,215.92,215.67,215.8,216.04,216.19,216.52,216.79,216.88,216.64,216.65,216.62,216.78,216.92,217.08,217.21,217.28,217.23,217.1,217.05,216.9,217.06,217.01,216.95,217.07,216.98,216.18,215.58,215.09,215.01,215.21,214.95,214.93,215.15,215.38,215.53,215.6,215.45,215.48,215.47,215.73,215.87,215.91,216.0,216.23,216.39,216.67,216.73,216.63,216.92,217.17,216.91,216.28,215.63,215.27,215.24,215.33,215.27,215.2,215.41,216.03,215.85,216.0,216.25,216.3,216.55,216.91,217.02,217.14,217.38,217.45,217.47,217.59,217.68,217.77,217.7,217.72,217.87,218.05,217.91,217.03,216.36,216.37,216.35,216.27,216.1,216.22,216.42,216.43,216.39,216.45,216.67,216.72,216.78,217.01,217.16,217.26,217.41,217.48,217.46,217.65,217.67,217.67,217.76,217.73,217.81,218.02,218.05,218.12,218.22,218.21,218.47,218.47,218.63,218.68,218.67,217.67,216.96,216.39,216.36,216.25,216.33,216.36,216.51,216.6,216.63,216.49,216.46,216.59,216.65,216.71,216.93,216.94,217.02,217.1,216.99,216.97,217.07,217.03,217.24,217.36,217.31,217.33,217.21,217.18,217.46,217.54,217.68,217.81,217.89,217.67,218.07,218.03,218.14,218.28,217.78,216.6,216.33,216.29,216.15,216.19,216.35,216.35,216.6,216.83,216.69,216.6,216.66,216.78,216.97,217.11,217.12,217.09,217.26,217.25,217.31,217.58,217.82,217.76,218.08,217.93,218.06,217.95,218.15,218.12,218.27,218.21,217.86,216.96,216.63,216.58,216.64,216.61,216.67,216.76,216.97,216.99,217.03,217.02,217.01,217.12,217.16,217.23,217.32,217.45,217.67,217.53,217.8,217.81,218.06,217.92,218.28,218.26,218.27,218.21,218.23,217.88,216.99,216.49,216.27,216.24,216.18,216.03,216.12,216.29,216.38,216.51,216.59,216.64,216.78,216.87,216.96,217.25,217.3,217.27,217.43,217.62,217.77,217.8,217.99,217.96,218.16,218.11,218.19,218.42,218.52,218.35,218.43,218.38,217.67,216.69,216.25,216.0,216.06,215.98,215.83,215.89,216.01,216.0,216.07,216.12,216.13,216.25,216.41,216.59,216.67,216.68,216.51,216.73,216.89,216.78,217.04,217.13,217.2,217.36,217.53,217.52,217.74,217.71,217.64,217.73,217.64,216.92,216.21,215.87,215.8,215.84,215.86,215.97,216.07,216.22,216.25,216.2,216.22,216.39,216.39,216.52,216.51,216.54,216.64,216.8,216.83,216.85,216.89,217.0,217.29,217.27,217.45,217.41,217.57,217.51,217.62,217.68,217.76,217.72,217.42,216.36,215.92,215.73,215.66,215.59,215.5,215.55,215.74,215.8,215.81,215.75,215.78,215.96,216.1,216.19,216.26,216.35,216.3,216.39,216.52,216.56,216.55,216.68,216.74,216.75,216.96,216.8,216.95,217.0,217.29,217.12,217.27,217.42,217.29,217.12,216.29,215.41,214.82,214.76,214.83,214.65,214.75,214.69,214.67,214.7,214.72,214.88,215.06,215.34,215.53,215.68,215.83,215.97,216.02,216.14,216.2,216.12,216.33,216.25,216.11,216.01,216.08,216.18,216.55,216.74,216.88,216.57,215.91,215.56,215.44,215.54,215.65,215.56,215.57,215.66,215.65,215.57,215.64,215.82,215.89,216.02,216.19,216.26,216.45,216.42,216.6,216.61,216.62,216.73,216.83,216.76,216.91,216.98,216.96,216.98,217.07,217.07,216.46,215.79,215.48,215.3,215.3,215.17,215.11,215.16,215.28,215.42,215.36,215.25,215.31,215.43,215.53,215.7,216.01,216.04,216.17,216.01,216.11,216.11,216.29,216.21,216.4,216.33,216.47,216.61,216.68,216.58,216.1,215.73,215.53,215.43,215.42,215.36,215.3,215.39,215.48,215.44,215.45,215.54,215.61,215.66,215.79,215.92,216.12,216.18,216.12,216.24,216.26,216.12,216.29,216.25,216.45,216.37,216.22,215.77,215.69,215.65,215.52,215.53,215.66,215.7,215.75,215.81,215.68,215.6,215.68,215.78,215.85,215.93,215.98,216.08,216.23,216.29,216.24,216.33,216.27,216.28,216.32,216.43,216.53,216.05,215.6,215.37,215.38,215.39,215.42,215.45,215.56,215.54,215.66,215.75,215.64,215.78,215.76,215.58,215.72,215.74,215.85,215.9,216.01,216.04,216.18,216.27,216.2,216.35,216.5,216.41,216.48,216.11,215.55,215.4,215.43,215.3,215.35,215.41,215.3,215.45,215.51,215.51,215.52,215.57,215.63,215.73,215.91,215.82,215.93,216.06,216.06,216.05,216.21,216.28,216.27,216.31,216.32,216.37,216.36,215.91,215.6,215.66,215.71,215.56,215.67,215.69,215.81,215.83,215.8,215.73,215.78,215.88,215.94,216.09,216.13,216.08,216.26,216.24,216.12,216.19,216.21,216.28,216.48,216.47,216.39,216.44,216.27,215.68,215.4,215.28,215.22,215.01,215.0,214.96,215.02,215.11,215.06,215.05,215.16,215.2,215.29,215.44,215.48,215.6,215.79,215.91,215.95,216.01,216.1,216.1,216.21,216.32,216.34,216.29,216.18,216.04,216.06,215.81,215.22,214.81,214.65,214.62,214.58,214.54,214.54,214.58,214.66,214.69,214.69,214.69,214.79,214.91,214.91,215.04,215.03,215.06,215.21,215.32,215.3,215.42,215.48,215.67,215.8,215.87,215.8,215.35,215.05,214.83,214.89,214.86,214.88,214.9,215.12,215.23,215.21,215.17,215.17,215.33,215.43,215.38,215.6,215.69,215.65,215.72,215.74,215.8,215.85,215.98,215.98,216.03,216.1,216.08,216.06,215.74,215.31,215.17,215.25,215.22,215.09,215.01,214.95,214.94,214.91,214.82,214.66,214.69,214.8,214.9,215.05,215.1,215.15,215.29,215.47,215.64,215.75,215.9,216.01,216.07,216.15,216.27,216.34,216.48,216.07,215.46,215.2,215.28,215.22,215.2,215.18,215.15,215.26,215.28,215.15,215.08,215.19,215.28,215.33,215.31,215.47,215.47,215.67,215.78,215.83,215.91,215.93,216.11,216.24,216.34,216.17,215.7,215.43,215.3,215.31,215.25,215.29,215.37,215.59,215.62,215.64,215.67,215.74,215.79,215.85,215.86,215.82,215.77,215.87,215.94,215.89,215.97,216.02,216.22,216.29,216.26,215.93,215.69,215.62,215.62,215.68,215.56,215.57,215.74,215.68,215.76,215.78,215.8,215.98,216.15,216.18,216.29,216.36,216.4,216.28,216.29,216.3,216.4,216.54,216.27,216.4,216.52,216.72,216.76,216.33,215.63,215.48,215.53,215.53,215.41,215.44,215.39,215.46,215.55,215.62,215.56,215.63,215.76,215.8,216.0,216.15,216.1,216.19,216.35,216.49,216.66,216.87,216.94,216.99,216.94,216.98,216.47,215.93,215.75,215.59,215.8,215.95,216.05,216.24,216.52,216.47,216.54,216.64,216.78,216.91,216.91,216.95,216.85,216.84,216.76,216.91,216.91,216.92,216.9,217.0,217.0,216.7,216.33,215.86,215.96];
+const DEMO_FS = 30;
+let demoIdx = 0;
+const demoSignal = (()=>{ const a=Q1_MEASUREMENT.slice(90), N=a.length, d=a[N-1]-a[0]; return a.map((v,i)=> v - d*i/(N-1)); })();  // מדלגים על 3 השניות הראשונות (הנחת האצבע)
+function readDemo(now){
+  const t = now/1000;
+  if (!demoT0) demoT0 = now;
+  const due = Math.floor((now - demoT0)/1000 * DEMO_FS);
+  while (demoIdx <= due){
+    pushSample(demoIdx/DEMO_FS, demoSignal[demoIdx % demoSignal.length], DEMO_FS);
+    demoIdx++;
+  }
+}
+
+/* זיהוי פעימות: כל פעימה היא "צניחה" חדה באות המסונן (יותר דם = פחות אור).
+   מחפשים מינימום מקומי, עמוק מ-0.5 סטיית תקן, ולפחות 0.4 שניות מהקודם.
+   במקום לספור שיאים בעין בחלון של 8 שניות, מחשבים חציון של המרווחים. */
+function processSignal(){
+  if (!filtered.length) return;
+  const now = filtered[filtered.length-1].t;
+  const WINDOW = method==='upload' ? 600 : 12;       // בסרטון: מחשבים על כל הסרטון
+  while (samples.length && now - samples[0].t > WINDOW){ samples.shift(); filtered.shift(); }
+  if (filtered.length < 45){ setReadout(null, 0, '⏳ אוסף אות...'); return; }
+
+  const recent = filtered.filter(p => now - p.t < 6).map(p=>p.v);
+  const mean = recent.reduce((a,b)=>a+b,0)/recent.length;
+  const sd = Math.sqrt(recent.reduce((a,b)=>a+(b-mean)**2,0)/recent.length) || 1;
+  const thr = mean - 0.5*sd;
+  peaks = [];
+  const F = filtered;
+  for (let i=3;i<F.length-3;i++){
+    const v = F[i].v;
+    if (v < thr && v <= F[i-1].v && v <= F[i-2].v && v <= F[i-3].v && v < F[i+1].v && v <= F[i+2].v && v <= F[i+3].v){
+      if (!peaks.length || F[i].t - peaks[peaks.length-1] > 0.4) peaks.push(F[i].t);
+      else if (v < F.find(p=>p.t===peaks[peaks.length-1]).v) peaks[peaks.length-1] = F[i].t;
+    }
+  }
+  const iv = []; for (let i=1;i<peaks.length;i++) iv.push(peaks[i]-peaks[i-1]);
+  const good = iv.filter(x => x>1/Q1.fH && x<1/Q1.fL);   // רק מרווחים בתוך פס המעבר 0.5–3Hz
+  if (good.length >= 4){
+    const med = median(good);
+    const consistent = good.filter(x => Math.abs(x-med)/med < 0.2);
+    const q = clamp(consistent.length/good.length * Math.min(1, good.length/8), 0, 1);
+    const bpm = Math.round(60/med);
+    sensed = { bpm, intervals: consistent.slice(-10).map(x=>Math.round(x*1000)) };
+    if (method==='upload') setReadout(bpm, q, `🎞️ מעבד את הסרטון... ${now.toFixed(1)} שניות, ${peaks.length} פעימות עד עכשיו`);
+    else setReadout(bpm, q, q>0.6 ? '✅ דופק יציב. אפשר ליצור קישור.' : '⏳ ממשיך למדוד... החזק בלי לזוז.');
+  } else {
+    setReadout(null, Math.min(.3, good.length*.07), '⏳ מחפש פעימות...');
+  }
+}
+
+/* הקשות */
+function registerTap(){
+  const t = performance.now()/1000;
+  if (taps.length && t - taps[taps.length-1] > 2.5) taps = [];
+  taps.push(t); if (taps.length>16) taps.shift();
+  const z = $('tapZone'); z.classList.add('hit'); setTimeout(()=>z.classList.remove('hit'), 90);
+  flashScope = 1;
+  const iv=[]; for (let i=1;i<taps.length;i++) iv.push(taps[i]-taps[i-1]);
+  const good = iv.filter(x=>x>0.33&&x<1.5);
+  if (good.length >= 5){
+    const med = median(good);
+    const consistent = good.filter(x=>Math.abs(x-med)/med<0.25);
+    const q = clamp(consistent.length/good.length * Math.min(1, good.length/10), 0, 1);
+    sensed = { bpm: Math.round(60/med), intervals: consistent.slice(-10).map(x=>Math.round(x*1000)) };
+    setReadout(sensed.bpm, q, q>0.5 ? '✅ הקצב נקלט. אפשר להמשיך להקיש לדיוק, או ליצור קישור.' : '👆 המשך להקיש באופן אחיד');
+  } else setReadout(null, good.length*.08, `👆 עוד ${5-good.length} הקשות...`);
+}
+$('tapZone').addEventListener('pointerdown', e=>{ e.preventDefault(); registerTap(); });
+
+function setReadout(bpm, q, status){
+  $('bpmOut').firstChild.nodeValue = bpm ? bpm : '--';
+  $('qualityBar').style.width = Math.round(q*100)+'%';
+  $('qualityPct').textContent = Math.round(q*100)+'%';
+  if (status) $('senseStatus').textContent = status;
+  $('makeLinkBtn').disabled = !(bpm && q >= 0.45);
+}
+
+/* ציור הגל באוסצילוסקופ */
+let flashScope = 0;
+function drawScope(){
+  const W=scope.width, H=scope.height; if(!W) return;
+  sctx.clearRect(0,0,W,H);
+  sctx.strokeStyle='rgba(255,190,195,.07)'; sctx.lineWidth=1;
+  for (let x=0;x<W;x+=W/12){ sctx.beginPath(); sctx.moveTo(x,0); sctx.lineTo(x,H); sctx.stroke(); }
+  for (let y=0;y<H;y+=H/6){ sctx.beginPath(); sctx.moveTo(0,y); sctx.lineTo(W,y); sctx.stroke(); }
+
+  if (method==='tap'){
+    // בהקשה: מציירים "פולסים" על ציר זמן
+    const now = performance.now()/1000;
+    sctx.strokeStyle='#ff6b7a'; sctx.lineWidth=2.5*devicePixelRatio; sctx.beginPath();
+    for (let x=0;x<=W;x+=2){
+      const t = now - 6 + (x/W)*6; let v=0;
+      for (const tp of taps){ const d=t-tp; if(d>=0&&d<0.5) v+=Math.exp(-d*14)*Math.sin(d*60); }
+      const y = H*0.6 - v*H*0.35; x?sctx.lineTo(x,y):sctx.moveTo(x,y);
+    }
+    sctx.stroke();
+    if (flashScope>0){ sctx.fillStyle=`rgba(226,59,78,${flashScope*.25})`; sctx.fillRect(0,0,W,H); flashScope*=.85; }
+    return;
+  }
+  if (filtered.length < 2) return;
+  const tEnd = filtered[filtered.length-1].t, tStart = tEnd - 6;
+  const vis = filtered.filter(p=>p.t>=tStart);
+  const mx = Math.max(...vis.map(p=>p.v)), mn = Math.min(...vis.map(p=>p.v));
+  const span = (mx-mn) || 1;
+  const grad = sctx.createLinearGradient(0,0,W,0); grad.addColorStop(0,'rgba(255,107,122,.15)'); grad.addColorStop(1,'#ff6b7a');
+  sctx.strokeStyle=grad; sctx.lineWidth=2.5*devicePixelRatio; sctx.lineJoin='round'; sctx.beginPath();
+  vis.forEach((p,i)=>{ const x=(p.t-tStart)/6*W, y=H*0.70-(p.v-mn)/span*H*0.58; i?sctx.lineTo(x,y):sctx.moveTo(x,y); });
+  sctx.stroke();
+  sctx.fillStyle='#ffc57a';
+  peaks.filter(t=>t>=tStart).forEach(t=>{
+    const p = vis.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a);
+    sctx.beginPath(); sctx.arc((t-tStart)/6*W, H*0.70-(p.v-mn)/span*H*0.58, 4*devicePixelRatio, 0, Math.PI*2); sctx.fill();
+  });
+}
+
+/* =========================================================
+   קידוד לקישור (בלי שרת)
+   ========================================================= */
+function encodePulse(obj){
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let s=''; bytes.forEach(b=>s+=String.fromCharCode(b));
+  return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function decodePulse(str){
+  const b64 = str.replace(/-/g,'+').replace(/_/g,'/');
+  const bin = atob(b64); const bytes = Uint8Array.from(bin, c=>c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+function currentPayload(){
+  return { b: sensed.bpm, i: sensed.intervals, n: $('nameIn').value.trim() || 'מישהו רחוק', m: $('msgIn').value.trim() };
+}
+function makeLink(){
+  const url = location.href.split('#')[0] + '#p=' + encodePulse(currentPayload());
+  $('linkOut').textContent = url;
+  $('linkBox').style.display = 'block';
+  if (location.protocol === 'file:' && !$('fileNote')){
+    $('linkOut').insertAdjacentHTML('afterend','<div id="fileNote" style="color:var(--muted);margin:-4px 0 10px">שים לב: הדף פתוח כקובץ מקומי. כדי שהקישור יעבוד אצל אחרים, צריך להעלות את הדף לאתר (למשל GitHub Pages או Netlify), או לשלוח להם את הקובץ יחד עם החלק שאחרי ה-#.</div>');
+  }
+}
+function copyLink(){
+  navigator.clipboard?.writeText($('linkOut').textContent).then(()=>{ $('copyBtn').textContent='✔️ הועתק'; setTimeout(()=>$('copyBtn').textContent='📋 העתק קישור',1500); });
+}
+function previewMine(){ loadReceived(currentPayload()); setMode('feel'); }
+
+/* =========================================================
+   2. הרגשה: צליל, לב, רטט וסנכרון
+   ========================================================= */
+function defaultPulse(){ return { b:68, i:[880,900,870,910,890,860,905,885], n:'מישהו רחוק', m:'' }; }
+
+function loadReceived(p){
+  const bpm = clamp(+p.b || 70, 40, 180);
+  let iv = Array.isArray(p.i) ? p.i.map(Number).filter(x=>x>300&&x<1600) : [];
+  if (iv.length < 3) iv = Array.from({length:8}, ()=> 60000/bpm * (1+(Math.random()-.5)*.05));
+  received = { bpm, iv, name: String(p.n||'מישהו רחוק').slice(0,30), msg: String(p.m||'').slice(0,120) };
+  $('fromName').textContent = received.name;
+  $('fromMsg').textContent = received.msg ? '“' + received.msg + '”' : '';
+  $('feelBpm').textContent = bpm;
+  $('overlayTitle').textContent = received.name === 'מישהו רחוק' ? 'דופק של מישהו רחוק' : received.name + ' שלח/ה לך את הדופק';
+  $('startOverlay').style.display = 'grid';
+  stopFeeling();
+}
+
+let audioCtx=null, master=null, feeling=false, paused=false;
+let nextBeat=0, beatIdx=0, lastBeatT=-10, beatTimes=[];
+let syncScore=0, syncStreak=0, glowBoost=0;
+const ripples=[];
+
+function initAudio(){
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  master = audioCtx.createGain(); master.gain.value = +$('vol').value;
+  const comp = audioCtx.createDynamicsCompressor();
+  master.connect(comp); comp.connect(audioCtx.destination);
+}
+$('vol').addEventListener('input', e=>{ if(master) master.gain.setTargetAtTime(+e.target.value, audioCtx.currentTime, .05); });
+
+/* חבטת לב: סינוס נמוך עם ירידת תדר + הרמוניה כדי שיישמע גם ברמקול קטן */
+function thump(t, f, amp){
+  [[f,1],[f*2.02,.35]].forEach(([freq,k])=>{
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(freq*1.6, t); o.frequency.exponentialRampToValueAtTime(freq, t+0.04);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp*k, t+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+0.22);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+0.25);
+  });
+}
+function beat(intervalSec){
+  const t = audioCtx.currentTime + 0.01;
+  const gap = Math.min(0.32, intervalSec*0.36);
+  thump(t, 62, 0.9);          // לאב (S1)
+  thump(t+gap, 74, 0.55);     // דאב (S2)
+  if ($('vibeToggle').checked && navigator.vibrate) navigator.vibrate([55, Math.round(gap*1000)-55, 35]);
+}
+
+function startFeeling(){
+  initAudio(); audioCtx.resume();
+  $('startOverlay').style.display='none';
+  feeling = true; paused = false; $('pauseBtn').textContent='⏸️ השהה'; keepAwake(true);
+  nextBeat = performance.now()/1000 + 0.4; beatIdx = 0; beatTimes=[]; syncScore=0; syncStreak=0; updateSync();
+}
+function stopFeeling(){ feeling=false; if(navigator.vibrate) navigator.vibrate(0); keepAwake(false); }
+function togglePause(){
+  if (!feeling && !paused){ startFeeling(); return; }
+  paused = !paused; feeling = !paused;
+  $('pauseBtn').textContent = paused ? '▶️ המשך' : '⏸️ השהה';
+  if (!paused) nextBeat = performance.now()/1000 + 0.3;
+}
+
+function scheduleBeats(now){
+  if (!feeling || !received) return;
+  if (now >= nextBeat){
+    const iv = received.iv[beatIdx % received.iv.length]/1000 * (1+(Math.random()-.5)*0.02);
+    beat(iv);
+    lastBeatT = nextBeat; beatTimes.push(nextBeat); if (beatTimes.length>8) beatTimes.shift();
+    ripples.push({ t: now, strong: syncScore>0.7 });
+    nextBeat += iv; beatIdx++;
+    if (nextBeat < now) nextBeat = now + iv;   // אם הלשונית הייתה ברקע
+  }
+}
+
+/* סנכרון: כמה קרובה ההקשה לפעימה הקרובה */
+function syncTap(){
+  if (!feeling){ if ($('startOverlay').style.display!=='none') return; startFeeling(); return; }
+  const t = performance.now()/1000;
+  const iv = received.iv[(beatIdx-1+received.iv.length)%received.iv.length]/1000;
+  const cands = [...beatTimes, nextBeat];
+  const err = Math.min(...cands.map(b=>Math.abs(t-b))) / iv;    // 0 = מושלם, 0.5 = הכי רחוק
+  const hit = clamp(1 - err*3.2, 0, 1);
+  syncScore = syncScore*0.65 + hit*0.35;
+  syncStreak = hit>0.6 ? syncStreak+1 : 0;
+  glowBoost = Math.max(glowBoost, hit*0.6);
+  updateSync();
+}
+function updateSync(){
+  $('syncBar').style.width = Math.round(syncScore*100)+'%';
+  $('syncPct').textContent = Math.round(syncScore*100)+'%';
+  $('syncText').textContent = syncStreak>=5 ? '💞 אתם פועמים בקצב אחד' : syncScore>0.5 ? 'קרוב מאוד... המשך' : 'הקש עם כל פעימה כדי להתחבר';
+}
+$('tapSync').addEventListener('pointerdown', e=>{ e.preventDefault(); syncTap(); });
+
+window.addEventListener('keydown', e=>{
+  if (e.code!=='Space' || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  e.preventDefault();
+  if (mode==='sense' && method==='tap') registerTap();
+  else if (mode==='feel') syncTap();
+});
+
+/* ציור הלב */
+const heart = $('heartCanvas'), hctx = heart.getContext('2d');
+function resizeHeart(){ const r=heart.getBoundingClientRect(); if(!r.width) return; heart.width=r.width*devicePixelRatio; heart.height=r.height*devicePixelRatio; }
+
+function beatEnvelope(now){
+  if (!received) return 0;
+  const x = now - lastBeatT; if (x<0 || x>1.5) return 0;
+  const iv = received.iv[(beatIdx-1+received.iv.length)%received.iv.length]/1000;
+  const gap = Math.min(0.32, iv*0.36);
+  return Math.exp(-x/0.11) + 0.55*(x>gap ? Math.exp(-(x-gap)/0.1) : 0);
+}
+function heartPath(cx, cy, s){
+  hctx.beginPath();
+  for (let a=0; a<=Math.PI*2+0.01; a+=0.04){
+    const x = 16*Math.pow(Math.sin(a),3);
+    const y = 13*Math.cos(a) - 5*Math.cos(2*a) - 2*Math.cos(3*a) - Math.cos(4*a);
+    const px = cx + x*s, py = cy - y*s;
+    a ? hctx.lineTo(px,py) : hctx.moveTo(px,py);
+  }
+  hctx.closePath();
+}
+function drawHeart(now){
+  const W=heart.width, H=heart.height; if(!W) return;
+  hctx.clearRect(0,0,W,H);
+  const env = feeling ? beatEnvelope(now) : 0.15 + 0.08*Math.sin(now*1.5);
+  glowBoost *= 0.94;
+  const cx=W/2, cy=H*0.5, base=Math.min(W,H)/62;
+
+  // גלי אור מתפשטים
+  for (let i=ripples.length-1;i>=0;i--){
+    const r = ripples[i], age = now - r.t;
+    if (age>2.2){ ripples.splice(i,1); continue; }
+    hctx.save(); hctx.globalAlpha = (1-age/2.2)*(r.strong?.55:.32);
+    hctx.strokeStyle = r.strong ? '#ffc57a' : '#ff6b7a'; hctx.lineWidth = 2*devicePixelRatio;
+    heartPath(cx, cy, base*(1+age*1.4)); hctx.stroke(); hctx.restore();
+  }
+  // הילה
+  const s = base*(1 + env*0.16);
+  const g = hctx.createRadialGradient(cx,cy,0,cx,cy,base*22);
+  g.addColorStop(0, `rgba(226,59,78,${0.25+env*0.35+glowBoost*0.3})`); g.addColorStop(1,'rgba(226,59,78,0)');
+  hctx.fillStyle=g; hctx.fillRect(0,0,W,H);
+  // הלב
+  const hg = hctx.createLinearGradient(cx, cy-base*14, cx, cy+base*16);
+  hg.addColorStop(0, syncScore>0.7 ? '#ffd1a1' : '#ff7b88'); hg.addColorStop(1, '#a3162a');
+  hctx.save(); hctx.shadowColor='rgba(255,80,100,.8)'; hctx.shadowBlur=(20+env*40)*devicePixelRatio;
+  hctx.fillStyle=hg; heartPath(cx,cy,s); hctx.fill(); hctx.restore();
+  // ברק עדין
+  hctx.save(); hctx.globalAlpha=.25; hctx.fillStyle='#fff';
+  hctx.beginPath(); hctx.ellipse(cx-s*7, cy-s*6, s*3.2, s*1.8, -0.6, 0, Math.PI*2); hctx.fill(); hctx.restore();
+
+  document.documentElement.style.setProperty('--glow', (mode==='feel' ? clamp(env*0.8+glowBoost,0,1) : 0).toFixed(3));
+}
+
+/* =========================================================
+   לולאה ראשית
+   ========================================================= */
+function loop(nowMs){
+  const now = nowMs/1000;
+  if (mode==='sense'){
+    if (method==='camera') readCameraFrame(nowMs);
+    if (method==='demo') readDemo(nowMs);
+    if (method==='upload' && uploadURL && !video.requestVideoFrameCallback && video._skip !== undefined && !video.paused && video.currentTime !== lastVideoTime){
+      lastVideoTime = video.currentTime; readUploadFrame(video.currentTime, video._skip||0);
+    }
+    if (method==='camera' || method==='demo' || (method==='upload' && !uploadDone)) processSignal();
+    drawScope();
+  } else {
+    scheduleBeats(now);
+    drawHeart(now);
+  }
+  requestAnimationFrame(loop);
+}
+
+
+/* =========================================================
+   התאמות לטלפון
+   ========================================================= */
+// כותרות לתאי הטבלה (בטלפון כל שורה מוצגת ככרטיס)
+document.querySelectorAll('.content table').forEach(t=>{
+  const heads=[...t.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+  t.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{ if(i>0 && heads[i]) td.dataset.label=heads[i]; }));
+});
+// אייפון לא תומך ברטט מאתרים: מסתירים את האפשרות
+if (!('vibrate' in navigator)){
+  const v=$('vibeToggle'); v.checked=false; v.closest('label').style.display='none';
+}
+// המסך לא נכבה בזמן שמרגישים את הדופק (Screen Wake Lock)
+let wakeLock=null;
+async function keepAwake(on){
+  try{
+    if (on && 'wakeLock' in navigator && !wakeLock){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>wakeLock=null); }
+    if (!on && wakeLock){ await wakeLock.release(); wakeLock=null; }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', ()=>{
+  if (document.visibilityState==='visible' && feeling) keepAwake(true);
+  if (document.visibilityState==='visible' && audioCtx && feeling) audioCtx.resume();
+});
+
+window.addEventListener('load', ()=>{
+  resizeScope();
+  const m = location.hash.match(/p=([A-Za-z0-9_-]+)/);
+  if (m){
+    try{ loadReceived(decodePulse(m[1])); setMode('feel'); }
+    catch(e){ console.warn('קישור לא תקין', e); }
+  }
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>
